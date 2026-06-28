@@ -1,0 +1,65 @@
+version: '3.9'
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER:     taskboard
+      POSTGRES_PASSWORD: secret
+      POSTGRES_DB:       taskboard_dev
+    ports:
+      - "5432:5432"
+    volumes:
+      - pg_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U taskboard"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+
+  redis:
+    image: redis:7-alpine
+    ports:
+      - "6379:6379"
+    volumes:
+      - redis_data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+
+  backend:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    ports:
+      - "8080:8080"
+    environment:
+      TASKBOARD_DATABASE_HOST:     postgres
+      TASKBOARD_DATABASE_USER:     taskboard
+      TASKBOARD_DATABASE_PASSWORD: secret
+      TASKBOARD_DATABASE_NAME:     taskboard_dev
+      TASKBOARD_REDIS_HOST:        redis
+      TASKBOARD_JWT_SECRET:        change-me-in-production-use-long-random-string
+      TASKBOARD_SERVER_MODE:       debug
+      TASKBOARD_CORS_ALLOWED_ORIGINS: '["http://localhost:4200"]'
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    restart: unless-stopped
+
+  frontend:
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile
+    ports:
+      - "4200:80"
+    depends_on:
+      - backend
+
+volumes:
+  pg_data:
+  redis_data:
